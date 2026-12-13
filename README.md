@@ -1,13 +1,9 @@
-# AITAM Dashboard — DEMO ONLY - synthetic data
+# AITAM Internal Dashboard
 
-Read-only public demo of the AITAM CO-PO attainment dashboard.
-All records are synthetic; settings are demo defaults and are
-not confirmed by IQAC. This demo is not official NBA format
-reporting.
+Internal Streamlit dashboard for accreditation analytics (backlogs, pass %, placements, research, CO-PO attainment, reconciliation, department overview, import wizard, and Student Success).
 
-- Entry file: `app.py` (run `streamlit run app.py` from this folder)
-- Python: 3.12 (see `runtime.txt`); dependencies pinned in
-  `requirements.txt`
-- Forced demo mode with an automatic read-only viewer; entry,
-  uploads, imports and editing features are disabled.
-- The synthetic demo database is generated at startup when missing.
+- Entry file: `app.py` — run locally with `streamlit run app.py`
+- Python 3.12 (see `runtime.txt`); dependencies pinned in `requirements.txt`
+- Login required; role-based navigation is handled by the app.
+
+Deployed on Streamlit Community Cloud from this repository (branch `main`, main file `app.py`).

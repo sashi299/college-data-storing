@@ -1,9 +1,41 @@
+# --- Generated demo / pilot databases (pilot.db may hold real data) ---
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+data/pilot.db
+data/pilot_users.json
+data/backups/
+data/fixtures/
+data/mapping_profiles.json
+data/pseudonym_salt.txt
+data/e2e_tmp/
+
+# --- User uploads / exports (may contain marks in real use) ---
+uploads/
+exports/
+*.xlsx
+*.xls
+*.csv
+!requirements.txt
+
+# --- Real marks / student files: NEVER commit these ---
+*marks*.xlsx
+*marks*.csv
+*marks*.xls
+*results*.xlsx
+*results*.csv
+*student*.xlsx
+*student*.csv
+*placement*.xlsx
+*placement*.csv
+real_data/
+private/
+
+# --- Python ---
 __pycache__/
 *.py[cod]
 .venv/
 venv/
 .env
-.streamlit/secrets.toml
-data/*.db
-data/*.sqlite
-*.log
+.pytest_cache/
+streamlit/

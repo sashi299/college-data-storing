@@ -1,154 +1,163 @@
-"""AITAM Internal Dashboard — public DEMO (Hugging Face Spaces).
+"""AITAM Internal Institutional Dashboard — DEMO (separate from public chatbot).
 
-Read-only viewer over seeded synthetic data. No sign-in form: the app
-runs automatically as a read-only viewer role. Entry, imports, the data
-wizard, backup/delete and Student Success do not exist in this build
-(see guard.py). The demo database is generated at startup by the seeded
-synthetic generator when it is missing (ephemeral on Spaces).
-
-Run locally:  DEMO_PUBLIC=1 streamlit run app.py   (from this folder)
-This public demo is not official NBA format reporting. Demo settings
-are not confirmed by IQAC (DEMO DEFAULT).
+Entry point: demo login -> role-filtered, sectioned navigation (st.navigation).
+NEVER put real student data in this demo DB. See README warning.
+Run:  streamlit run app.py
 """
-import os
-import subprocess
+import html
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+import streamlit as st
+
+ROOT = Path(__file__).resolve().parents[1] if Path(__file__).parent.name == "views" else Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import guard  # noqa: E402  (resolves/refuses modes before any src import)
-
-MODE = guard.resolve_mode()  # raises RuntimeError if pilot was requested
-os.environ["APP_MODE"] = "demo"
-os.environ["DEMO_PUBLIC"] = "1"
-
-import pandas as pd  # noqa: E402
-import streamlit as st  # noqa: E402
+from src.db import get_connection, get_config, init_schema, current_mode, load_audit_log  # noqa: E402
+from src.auth import authenticate, can_access  # noqa: E402
+from src.ui_utils import friendly_role, inject_theme  # noqa: E402
 
 st.set_page_config(page_title="AITAM Internal Dashboard (DEMO)", layout="wide")
-st.session_state["user"] = dict(guard.AUTO_LOGIN_USER)
 
+if "user" not in st.session_state:
+    st.session_state["user"] = None
 
-@st.cache_resource(show_spinner="Preparing synthetic demo data…")
-def ensure_demo_db():
-    """Generate the seeded synthetic demo DB at startup if missing."""
-    from src.db import resolve_db_path
+MODE = current_mode()
 
-    db_path = resolve_db_path()
-    if not db_path.exists():
-        env = dict(os.environ, APP_MODE="demo", DEMO_PUBLIC="1")
-        subprocess.run(
-            [sys.executable, str(ROOT / "scripts" / "generate_demo_data.py")],
-            cwd=str(ROOT), env=env, check=True,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-        )
-    return str(db_path)
-
-
-ensure_demo_db()
-
-from src.attainment import compute_attainment  # noqa: E402
-from src.db import get_connection  # noqa: E402
-from src.report import build_report_excel_bytes, build_report_pdf_bytes, co_po_matrix  # noqa: E402
-from src.settings import ATTAINMENT_KEYS, load_attainment_settings  # noqa: E402
-from src.ui_utils import inject_theme  # noqa: E402
-
-
-def load_df(sql, params=()):
-    conn = get_connection()
-    try:
-        return pd.read_sql_query(sql, conn, params=params)
-    finally:
-        conn.close()
-
-
-inject_theme()
-st.markdown(
-    '<div class="mode-banner demo"><span class="mode-badge">Demo</span>'
-    '<span>DEMO DATA — synthetic records only</span>'
-    '<span class="mode-help">Public demo · read-only viewer</span></div>',
-    unsafe_allow_html=True)
-st.markdown('<h1 class="page-title">AITAM Internal Dashboard — Public Demo</h1>',
+if st.session_state["user"] is None:
+    inject_theme()
+    if MODE == "pilot":
+        st.markdown(
+            '<div class="mode-banner pilot"><span class="mode-badge">Pilot</span>'
+            '<span>PILOT MODE — real data, local only</span>'
+            '<span class="mode-help" title="Pilot logins are local only '
+            '(data/pilot_users.json). No pilot passwords are documented. '
+            'This internal system is not the public chatbot.">ⓘ Details</span></div>',
             unsafe_allow_html=True)
-st.caption(
-    "Public read-only demo. This public demo is not official NBA format reporting. "
-    "Demo settings are not confirmed by IQAC (DEMO DEFAULT).")
-st.caption(
-    "Entry, uploads, imports, the data wizard, backup/delete and Student Success "
-    "are disabled in this public demo.")
-
-settings = load_attainment_settings()
-config = {k: settings[k] for k in ATTAINMENT_KEYS}
-config["settings_status"] = settings.get("settings_status", "")
-
-courses = load_df("SELECT code, name FROM courses ORDER BY code")
-if len(courses) == 0:
-    st.error("Synthetic demo data is unavailable.")
+    else:
+        st.markdown(
+            '<div class="mode-banner demo"><span class="mode-badge">Demo</span>'
+            '<span>DEMO DATA — synthetic records only</span>'
+            '<span class="mode-help" title="Synthetic records only. Demo users '
+            'are documented in the README. If login fails, run '
+            'python scripts/generate_demo_data.py. This internal pilot is not '
+            'the public chatbot/website widget.">ⓘ Details</span></div>',
+            unsafe_allow_html=True)
+    st.markdown('<h1 class="page-title">AITAM Internal Dashboard</h1>',
+                unsafe_allow_html=True)
+    st.caption(f"{MODE.upper()} mode · internal attainment")
+    with st.form("login"):
+        username = st.text_input("Username")
+        password = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Log in", type="primary")
+    if submitted:
+        conn = get_connection()
+        init_schema(conn)
+        try:
+            user = authenticate(conn, username, password)
+        finally:
+            conn.close()
+        if user:
+            st.session_state["user"] = user
+            import time as _time
+            st.session_state["last_activity"] = _time.time()
+            st.rerun()
+        else:
+            st.error("Invalid username/password (or demo DB not generated yet).")
     st.stop()
-codes = courses["code"].tolist()
-course_code = st.selectbox(
-    "Course", codes, index=codes.index("CSD301") if "CSD301" in codes else 0)
 
-qm = load_df("SELECT demo_roll, assessment, question_id, marks_obtained, max_marks "
-             "FROM question_marks WHERE course_code = ?", (course_code,))
-cq = load_df("SELECT assessment, question_id, co_code FROM co_question_map WHERE course_code = ?",
-             (course_code,))
-cp = load_df("SELECT co_code, po_code, weight FROM co_po_map WHERE course_code = ?", (course_code,))
-ind = load_df("SELECT co_code, score_percent FROM indirect_scores WHERE course_code = ?", (course_code,))
-cq = cq.dropna(subset=["assessment", "question_id", "co_code"])
-cp = cp.dropna(subset=["co_code", "po_code", "weight"])
+user = st.session_state["user"]
+role = user["role"]
 
-co_df, po_df, meta = compute_attainment(qm, cq, cp, ind, config)
-if meta.get("incomplete"):
-    st.warning("Incomplete demo calculation: " + " ".join(meta.get("warnings", [])))
-else:
-    st.success("Calculation complete (deterministic, seeded synthetic data).")
-
-c1, c2, c3 = st.columns(3)
-c1.metric("COs assessed", f"{len(co_df)}")
-c2.metric("Weak COs", f"{int(co_df['is_weak'].sum()) if len(co_df) and 'is_weak' in co_df else 0}")
-c3.metric("Students with data", f"{int(co_df['students_with_data'].max()) if len(co_df) and 'students_with_data' in co_df else 0}")
-
-st.subheader("CO attainment")
-_co_cols = [c for c in ("co_code", "direct_pct", "indirect_pct", "combined_pct",
-                        "combined_level", "is_weak", "students_with_data") if c in co_df.columns]
-st.table(co_df[_co_cols] if _co_cols else co_df)
-st.subheader("PO/PSO attainment")
-_po_cols = [c for c in ("po_code", "attainment_pct", "level", "cos_contributing") if c in po_df.columns]
-st.table(po_df[_po_cols] if _po_cols else po_df)
-st.subheader("CO-PO mapping (weights)")
-st.table(co_po_matrix(cp))
-
-with st.expander("Settings used (read-only)"):
-    st.caption(
-        f"Status: {config.get('settings_status', '')} · "
-        f"Target {config['target_percent']}% · "
-        f"L3/L2/L1 {config['level3_cutoff']}/{config['level2_cutoff']}/{config['level1_cutoff']} · "
-        f"Direct/Indirect {config['direct_weight']}/{config['indirect_weight']} · "
-        f"Method {config['attainment_method']} · "
-        f"Rounding {config['rounding_mode']} ({config['rounding_decimals']} dp) · "
-        f"Inclusivity {config['level_inclusivity']}")
-
-title_block = {
-    "report_institution": "AITAM",
-    "report_department": "Computer Science & Data Science (CSE-DS)",
-    "report_program": "B.Tech CSE-DS",
-    "report_course_code": course_code,
+# key: (path, title, icon) — no numeric prefixes in the visible UI.
+PAGE_DEFS = {
+    "backlogs": ("views/1_Backlogs.py", "Backlogs", "📚"),
+    "pass": ("views/2_Pass_Percentage.py", "Pass % & Attendance", "📊"),
+    "placements": ("views/3_Placement_Funnel.py", "Placement Funnel", "💼"),
+    "research": ("views/4_Research_Output.py", "Research Output", "🔬"),
+    "whatif": ("views/5_NIRF_WhatIf.py", "What-If (NIRF proxy)", "🧮"),
+    "attainment": ("views/6_Attainment_Calculator.py", "Attainment Calculator", "🎯"),
+    "data_entry": ("views/7_Data_Entry.py", "Data Entry", "⌨️"),
+    "reconcile": ("views/8_Reconcile.py", "Reconcile with Faculty Sheet", "🧾"),
+    "dept_overview": ("views/9_Department_Overview.py", "Department Overview", "🏫"),
+    "faculty_wizard": ("views/10_Faculty_Import_Wizard.py", "Faculty Import Wizard", "🧙"),
+    "risk": ("views/11_Student_Success.py", "Student Success", "🌱"),
+    "change_password": ("views/12_Change_Password.py", "Change Password", "🔑"),
 }
-st.download_button(
-    "Download Excel report (DEMO DATA)",
-    data=build_report_excel_bytes(co_df, po_df, cp, meta, title_block, course_code, mode="demo"),
-    file_name=f"attainment_{course_code}.xlsx",
-    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-st.download_button(
-    "Download PDF report (DEMO DATA)",
-    data=build_report_pdf_bytes(co_df, po_df, cp, meta, title_block, course_code, mode="demo"),
-    file_name=f"attainment_{course_code}.pdf",
-    mime="application/pdf")
 
-st.caption(
-    "DEMO DATA — synthetic records only. The demo database is generated at "
-    "startup from the seeded synthetic generator; nothing entered here is saved.")
+SECTIONS = {
+    "Overview": ["backlogs", "pass", "placements", "research"],
+    "Accreditation": ["attainment", "reconcile", "dept_overview", "whatif", "faculty_wizard"],
+    "Student Success": ["risk"],
+    "Admin": ["data_entry", "change_password"],
+}
+SECTION_ORDER = list(SECTIONS)
+
+if MODE == "pilot":
+    # Pilot mode: Attainment + Data Entry + Faculty Wizard + Student Success
+    # (HoD/IQAC/mentor), demo dashboard pages hidden.
+    if role in ("hod", "director_iqac", "mentor"):
+        keys = ["attainment", "faculty_wizard", "risk", "data_entry", "change_password"]
+    elif role == "exam_cell":
+        keys = ["attainment", "faculty_wizard", "data_entry", "change_password"]
+    else:
+        keys = ["change_password"]
+else:
+    keys = [k for k in PAGE_DEFS if can_access(role, k)]
+    if role == "director_iqac":
+        # Director/IQAC oversight role does not enter data or run the wizard.
+        keys = [k for k in keys if k not in ("data_entry", "faculty_wizard")]
+
+sections = {}
+for section in SECTION_ORDER:
+    pages = [st.Page(str(ROOT / PAGE_DEFS[k][0]), title=PAGE_DEFS[k][1],
+                     icon=PAGE_DEFS[k][2], url_path=k)
+             for k in SECTIONS[section] if k in keys]
+    if pages:
+        sections[section] = pages
+
+if not sections:
+    st.error(f"Role '{role}' has no pages in this mode.")
+    st.stop()
+
+from src.i18n import t as _t  # noqa: E402
+
+lang_default = st.session_state.get("lang", "en")
+_lang = st.sidebar.selectbox(
+    _t("language", lang_default), ["en", "te"],
+    format_func=lambda v: "English" if v == "en" else "తెలుగు",
+    key="lang_select", help="Interface language. Numbers/formulas stay English.")
+st.session_state["lang"] = _lang
+
+st.sidebar.caption(f"Logged in as **{friendly_role(user)}**")
+if st.sidebar.button(_t("logout", _lang)):
+    st.session_state["user"] = None
+    st.rerun()
+
+# Technical scope + session details live at the sidebar bottom, not the page.
+try:
+    _timeout_min = max(1, int(float(get_config().get("session_timeout_minutes", "30"))))
+except Exception:
+    _timeout_min = 30
+with st.sidebar.expander("Session & scope", expanded=False):
+    st.caption(
+        f"**Mode:** {MODE.upper()}  \n"
+        f"**Role:** {friendly_role(user)}  \n"
+        f"**Department scope:** {user.get('department_code', 'ALL')}  \n"
+        f"**Session timeout:** {_timeout_min} min inactivity")
+
+if role == "director_iqac":
+    # Audit log is shown to the IQAC role only (imports, settings, deletes, exports).
+    with st.sidebar.expander("Audit log (IQAC only)"):
+        try:
+            _audit = load_audit_log()
+            if len(_audit):
+                st.dataframe(_audit.head(50), use_container_width=True, hide_index=True)
+            else:
+                st.caption("No audit entries yet.")
+        except Exception as e:
+            st.caption(f"Audit log unavailable: {e}")
+
+pg = st.navigation(sections, position="sidebar")
+pg.run()

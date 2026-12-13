@@ -1,8 +1,9 @@
-# Pinned public-demo runtime (same versions as the internal app).
-# Test/e2e-only packages are intentionally not needed on Spaces.
+# Pinned runtime for Streamlit Community Cloud (Python 3.12)
+# Test-only packages (pytest/playwright) are intentionally excluded.
 streamlit==1.54.0
 pandas==2.2.3
 plotly==5.24.1
 openpyxl==3.1.5
 pillow==12.3.0
 reportlab==4.2.5
+scikit-learn==1.5.2
