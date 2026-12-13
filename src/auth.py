@@ -31,7 +31,8 @@ def pilot_users_path() -> Path:
     return ROOT / "data" / "pilot_users.json"
 
 
-def save_pilot_user(path, username: str, password: str, role: str, department_code: str):
+def save_pilot_user(path, username: str, password: str, role: str, department_code: str,
+                    must_change_password: bool = True):
     """Create/update one pilot user in the JSON file. Returns public record."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -48,9 +49,11 @@ def save_pilot_user(path, username: str, password: str, role: str, department_co
         "iterations": PBKDF2_ITERATIONS,
         "role": role,
         "department_code": department_code,
+        "must_change_password": bool(must_change_password),
     }
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    return {"username": username.strip(), "role": role, "department_code": department_code}
+    return {"username": username.strip(), "role": role, "department_code": department_code,
+            "must_change_password": bool(must_change_password)}
 
 
 def verify_pilot_user(data: dict, username: str, password: str):
@@ -64,7 +67,8 @@ def verify_pilot_user(data: dict, username: str, password: str):
     if not hmac.compare_digest(computed, rec.get("hash", "")):
         return None
     return {"username": username.strip(), "role": rec.get("role", "hod"),
-            "department_code": rec.get("department_code", "ALL")}
+            "department_code": rec.get("department_code", "ALL"),
+            "must_change_password": bool(rec.get("must_change_password", False))}
 
 
 MAX_FAILED_ATTEMPTS = 5

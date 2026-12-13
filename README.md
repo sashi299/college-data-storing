@@ -1,9 +1,8 @@
-# AITAM Internal Dashboard
+# AITAM Internal Dashboard — production package (LAN pilot)
 
-Internal Streamlit dashboard for accreditation analytics (backlogs, pass %, placements, research, CO-PO attainment, reconciliation, department overview, import wizard, and Student Success).
-
-- Entry file: `app.py` — run locally with `streamlit run app.py`
-- Python 3.12 (see `runtime.txt`); dependencies pinned in `requirements.txt`
-- Login required; role-based navigation is handled by the app.
-
-Deployed on Streamlit Community Cloud from this repository (branch `main`, main file `app.py`).
+Production runs on ONE college lab PC: pilot mode, real data stays local,
+Streamlit bound to localhost behind a Caddy HTTPS reverse proxy.
+See `docs/production-install.md` and `install_production.bat`.
+No database files, pilot users, or credentials are stored in this repository.
+Cloud demo mode uses synthetic data only; attainment settings are demo
+defaults and are not confirmed by IQAC.

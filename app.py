@@ -5,6 +5,7 @@ NEVER put real student data in this demo DB. See README warning.
 Run:  streamlit run app.py
 """
 import html
+import os
 import sys
 from pathlib import Path
 
@@ -24,6 +25,18 @@ if "user" not in st.session_state:
     st.session_state["user"] = None
 
 MODE = current_mode()
+
+# Production (LAN pilot) guard: refuses to start on demo credentials,
+# unconfirmed settings, wrong mode, or non-localhost bind without HTTPS proxy.
+from src.production_guard import enforce_production, is_production  # noqa: E402
+if is_production():
+    try:
+        _prod_warnings = enforce_production(ROOT)
+    except RuntimeError as _prod_err:
+        st.error(str(_prod_err))
+        st.stop()
+    for _w in _prod_warnings:
+        st.warning(_w)
 
 if st.session_state["user"] is None:
     inject_theme()
@@ -94,7 +107,11 @@ SECTIONS = {
 }
 SECTION_ORDER = list(SECTIONS)
 
-if MODE == "pilot":
+if MODE == "pilot" and user.get("must_change_password"):
+    # First login with an installer-set temporary password: change it first.
+    st.warning("You must change your password before using the dashboard.")
+    keys = ["change_password"]
+elif MODE == "pilot":
     # Pilot mode: Attainment + Data Entry + Faculty Wizard + Student Success
     # (HoD/IQAC/mentor), demo dashboard pages hidden.
     if role in ("hod", "director_iqac", "mentor"):

@@ -1,5 +1,4 @@
-# Pinned runtime for Streamlit Community Cloud (Python 3.12)
-# Test-only packages (pytest/playwright) are intentionally excluded.
+# Pinned production runtime (Streamlit Cloud / lab PC). Test-only packages excluded.
 streamlit==1.54.0
 pandas==2.2.3
 plotly==5.24.1

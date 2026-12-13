@@ -35,7 +35,9 @@ if st.button(t("change_pw_btn", _lang), type="primary"):
                 st.error(t("pw_wrong", _lang))
             elif current_mode() == "pilot":
                 save_pilot_user(pilot_users_path(), user["username"], new_pw,
-                                user["role"], user.get("department_code", "ALL"))
+                                user["role"], user.get("department_code", "ALL"),
+                                must_change_password=False)
+                st.session_state["user"]["must_change_password"] = False
                 write_audit(conn, user["username"], "change_password", "users", "pilot")
                 st.success(t("pw_changed", _lang))
             else:

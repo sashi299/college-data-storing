@@ -1,0 +1,13 @@
+# Caddy reverse proxy for the LAN pilot (copy to Caddyfile on the lab PC).
+# Streamlit itself binds to 127.0.0.1:8501 only; Caddy terminates HTTPS.
+# `tls internal` uses Caddy's local CA - install/trust that CA on lab PCs,
+# or replace with the college internal CA certificate paths.
+dashboard.internal.campus {
+	tls internal
+	reverse_proxy 127.0.0.1:8501
+	encode gzip
+	log {
+		output file logs/caddy-access.log
+		format json
+	}
+}
