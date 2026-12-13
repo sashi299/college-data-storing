@@ -38,6 +38,17 @@ if is_production():
     for _w in _prod_warnings:
         st.warning(_w)
 
+# Demo mode only (never pilot/production): ensure synthetic demo DB + demo
+# users exist so a fresh cloud/ephemeral deployment can log in. Seeding is
+# skipped entirely in production, and the production guard above refuses
+# demo credentials in pilot mode.
+if MODE == "demo" and not is_production():
+    from src.demo_seed import ensure_demo_seed  # noqa: E402
+    try:
+        ensure_demo_seed(ROOT)
+    except Exception as _seed_err:
+        st.warning(f"Demo seed unavailable: {_seed_err}")
+
 if st.session_state["user"] is None:
     inject_theme()
     if MODE == "pilot":
