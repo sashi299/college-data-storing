@@ -1,0 +1,8 @@
+# Pinned public-demo runtime (same versions as the internal app).
+# Test/e2e-only packages are intentionally not needed on Spaces.
+streamlit==1.54.0
+pandas==2.2.3
+plotly==5.24.1
+openpyxl==3.1.5
+pillow==12.3.0
+reportlab==4.2.5
